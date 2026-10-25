@@ -335,7 +335,7 @@ export const finishInterview = async(req,res)=>{
     interview.status = "Completed";
     await interview.save();
 
-    return res.status(200).josn({
+    return res.status(200).json({
        finalScore: Number(finalScore.toFixed(1)),
        confidence : Number(avgConfidence.toFixed(1)),
        communication : Number(avgCommunication.toFixed(1)),
@@ -350,7 +350,7 @@ export const finishInterview = async(req,res)=>{
        })),
 
     })
-  }catch{
+  }catch(error){
     return res.status(500).json({message : `failed to finish interview ${error}`});
   }
 }

@@ -192,7 +192,7 @@ const Step1SetUp = ({ onstart }) => {
 
             <motion.button
             onClick={handleStart}
-              disabled={!role || !experience || loading}
+              disabled={!role || !experience || loading} 
               
               whileHover={{ scale: 1.03 }}
               whileTap={{ scale: 0.95 }}

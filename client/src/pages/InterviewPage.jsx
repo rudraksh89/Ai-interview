@@ -5,24 +5,24 @@ import Step3Report from '../components/Step3Report';
 
 const InterviewPage = () => {
   const[step,setstep] = useState(1);
-  const[interviewdata,setinterviewdata] = useState(null);
+  const[interviewData,setInterviewData] = useState(null);
   return (
     <div className='min-h-screen bg-gray-50'>
       {step === 1 && (
-        <Step1SetUp onstart={(data)=>{setinterviewdata(data);
+        <Step1SetUp onstart={(data)=>{setInterviewData(data);
           setstep(2)
         }}/>
       )}
 
       {step === 2 && (
-        <Step2Interview interviewdata={interviewdata} onFinish={(report)=>{setinterviewdata(report);
+        <Step2Interview interviewData={interviewData} onFinish={(report)=>{setInterviewData(report);
           setstep(3)
         }}/>
       )}
 
 
       {step===3 && (
-        <Step3Report report={interviewdata}/>
+        <Step3Report report={interviewData}/>
       )}
       
     </div>
