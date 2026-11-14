@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FaMicrophone, FaMicrophoneSlash } from 'react-icons/fa';
+import { FaMicrophone, FaMicrophoneSlash, FaVolumeUp } from 'react-icons/fa';
 import axios from 'axios';
 import femaleVideo from '../assets/Videos/female-ai.mp4';
 
@@ -17,90 +17,174 @@ const Step2Interview = ({ interviewData, onFinish }) => {
   const [showFeedback, setShowFeedback] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [interimText, setInterimText] = useState('');
 
   const timerRef = useRef(null);
   const recognitionRef = useRef(null);
   const videoRef = useRef(null);
+  const timerPausedRef = useRef(false);
+  const shouldListenRef = useRef(false); // tracks desired listening state
 
   const currentQuestion = questions[currentIndex];
   const totalQuestions = questions.length;
   const timeLimit = currentQuestion?.timeLimit || 60;
 
-  // ---------- Timer ----------
-  useEffect(() => {
-    setTimeLeft(timeLimit);
-    if (timerRef.current) clearInterval(timerRef.current);
+  // ---- Refs to avoid stale closures in speech callbacks ----
+  const isListeningRef = useRef(false);
 
-    timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timerRef.current);
-  }, [currentIndex, timeLimit]);
-
-  // ---------- Auto-submit when time runs out ----------
-  useEffect(() => {
-    if (timeLeft === 0 && !submitting && !showFeedback) {
-      handleSubmit();
+  // ---- STOP mic ----
+  const stopListening = () => {
+    isListeningRef.current = false;
+    shouldListenRef.current = false;
+    if (recognitionRef.current) {
+      try { recognitionRef.current.abort(); } catch (_) {}
+      recognitionRef.current = null;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft]);
+    setIsListening(false);
+    setInterimText('');
+  };
 
-  // ---------- Speech Recognition ----------
-  const toggleListening = useCallback(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      alert('Speech recognition is not supported in this browser.');
+  // ---- START mic ----
+  const startListening = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      alert('Speech recognition requires Chrome or Edge browser.');
       return;
     }
+    // Don't start if already listening
+    if (isListeningRef.current) return;
 
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
+    if (recognitionRef.current) {
+      try { recognitionRef.current.abort(); } catch (_) {}
+      recognitionRef.current = null;
     }
 
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'en-US';
-    recognition.interimResults = false;
-    recognition.continuous = true;
+    const rec = new SR();
+    rec.lang = 'en-US';
+    rec.continuous = true;
+    rec.interimResults = true;
 
-    recognition.onresult = (event) => {
-      let transcript = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          transcript += event.results[i][0].transcript + ' ';
-        }
+    rec.onstart = () => {
+      isListeningRef.current = true;
+      setIsListening(true);
+    };
+
+    rec.onresult = (e) => {
+      let final = '';
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) final += t + ' ';
+        else interim += t;
       }
-      setAnswer((prev) => prev + transcript);
+      if (final) {
+        setAnswer((prev) => prev + final);
+        setInterimText('');
+      }
+      if (interim) setInterimText(interim);
     };
 
-    recognition.onerror = () => {
-      setIsListening(false);
+    rec.onerror = (e) => {
+      console.warn('mic error:', e.error);
+      if (e.error === 'not-allowed') {
+        alert('Microphone blocked. Allow mic access in your browser settings.');
+        isListeningRef.current = false;
+        shouldListenRef.current = false;
+        setIsListening(false);
+      }
     };
 
-    recognition.onend = () => {
-      setIsListening(false);
+    rec.onend = () => {
+      isListeningRef.current = false;
+      setInterimText('');
+      // Auto-restart if we still want to listen
+      if (shouldListenRef.current) {
+        setTimeout(() => {
+          if (shouldListenRef.current) startListening();
+        }, 200);
+      } else {
+        setIsListening(false);
+      }
     };
 
-    recognitionRef.current = recognition;
-    recognition.start();
-    setIsListening(true);
-  }, [isListening]);
+    recognitionRef.current = rec;
+    shouldListenRef.current = true;
+    try {
+      rec.start();
+    } catch (e) {
+      console.error('mic start error:', e);
+    }
+  };
+
+  // ---- TTS: speak question then auto-start mic ----
+  const speakQuestion = (text) => {
+    if (!window.speechSynthesis) {
+      startListening();
+      return;
+    }
+    window.speechSynthesis.cancel();
+
+    const go = () => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US';
+      u.rate = 0.92;
+      u.pitch = 1.1;
+      const voices = window.speechSynthesis.getVoices();
+      const v =
+        voices.find((v) => /zira|samantha|female/i.test(v.name)) ||
+        voices.find((v) => v.lang.startsWith('en')) ||
+        voices[0];
+      if (v) u.voice = v;
+
+      u.onstart = () => { setIsSpeaking(true); timerPausedRef.current = true; };
+      u.onend = () => {
+        setIsSpeaking(false);
+        timerPausedRef.current = false;
+        // Give audio hardware 1s to release mic
+        setTimeout(startListening, 1000);
+      };
+      u.onerror = () => {
+        setIsSpeaking(false);
+        timerPausedRef.current = false;
+        setTimeout(startListening, 500);
+      };
+      window.speechSynthesis.speak(u);
+    };
+
+    const voices = window.speechSynthesis.getVoices();
+    if (voices.length > 0) {
+      go();
+    } else {
+      window.speechSynthesis.onvoiceschanged = () => {
+        window.speechSynthesis.onvoiceschanged = null;
+        go();
+      };
+    }
+  };
+
+  // ---- Toggle mic (manual button) ----
+  const toggleListening = () => {
+    if (isListening) {
+      stopListening();
+    } else {
+      shouldListenRef.current = true;
+      startListening();
+    }
+  };
 
   // ---------- Submit Answer ----------
   const handleSubmit = async () => {
     if (submitting) return;
     setSubmitting(true);
-    if (isListening) {
-      recognitionRef.current?.stop();
+    window.speechSynthesis?.cancel();
+    setIsSpeaking(false);
+    timerPausedRef.current = false;
+    shouldListenRef.current = false;
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
       setIsListening(false);
+      setInterimText('');
     }
     clearInterval(timerRef.current);
 
@@ -132,6 +216,8 @@ const Step2Interview = ({ interviewData, onFinish }) => {
     setShowFeedback(false);
     setFeedback('');
     setAnswer('');
+    setInterimText('');
+    shouldListenRef.current = false;
 
     if (currentIndex + 1 < totalQuestions) {
       setCurrentIndex((prev) => prev + 1);
@@ -153,6 +239,46 @@ const Step2Interview = ({ interviewData, onFinish }) => {
     }
   };
 
+  // ---------- Speak question when question changes ----------
+  useEffect(() => {
+    stopListening();
+    window.speechSynthesis?.cancel();
+    const timeout = setTimeout(() => speakQuestion(currentQuestion?.question || ''), 400);
+    return () => { clearTimeout(timeout); window.speechSynthesis?.cancel(); };
+  }, [currentIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------- Cleanup on unmount ----------
+  useEffect(() => {
+    return () => {
+      shouldListenRef.current = false;
+      isListeningRef.current = false;
+      window.speechSynthesis?.cancel();
+      if (recognitionRef.current) {
+        try { recognitionRef.current.abort(); } catch (_) {}
+      }
+    };
+  }, []);
+
+  // ---------- Timer ----------
+  useEffect(() => {
+    setTimeLeft(timeLimit);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      if (timerPausedRef.current) return;
+      setTimeLeft((prev) => {
+        if (prev <= 1) { clearInterval(timerRef.current); return 0; }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timerRef.current);
+  }, [currentIndex, timeLimit]);
+
+  // ---------- Auto-submit when time runs out ----------
+  useEffect(() => {
+    if (timeLeft === 0 && !submitting && !showFeedback) handleSubmit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeLeft]);
+
   // ---------- Timer circle ----------
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
@@ -166,6 +292,23 @@ const Step2Interview = ({ interviewData, onFinish }) => {
         ? '#f59e0b'
         : '#ef4444';
 
+  // ---------- Computed status ----------
+  const statusLabel = isSpeaking
+    ? '🔊 AI Speaking...'
+    : submitting
+      ? '⏳ Evaluating...'
+      : isListening
+        ? '🎙️ Listening...'
+        : '💬 Your Turn';
+
+  const statusColor = isSpeaking
+    ? 'bg-blue-100 text-blue-700'
+    : submitting
+      ? 'bg-amber-100 text-amber-700'
+      : isListening
+        ? 'bg-red-100 text-red-600'
+        : 'bg-emerald-100 text-emerald-700';
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-[1400px] min-h-[80vh] bg-white rounded-3xl shadow-2xl border border-gray-200 flex flex-col lg:flex-row overflow-hidden">
@@ -173,8 +316,8 @@ const Step2Interview = ({ interviewData, onFinish }) => {
         {/* ========== LEFT PANEL ========== */}
         <div className="w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-r border-gray-200">
 
-          {/* Video */}
-          <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-lg">
+          {/* Video with speaking glow */}
+          <div className={`w-full max-w-md rounded-2xl overflow-hidden shadow-lg transition-all duration-300 ${isSpeaking ? 'ring-4 ring-blue-400 ring-offset-2' : ''}`}>
             <video
               ref={videoRef}
               src={femaleVideo}
@@ -185,20 +328,20 @@ const Step2Interview = ({ interviewData, onFinish }) => {
               preload="auto"
               className="w-full h-auto object-cover"
             />
+            {isSpeaking && (
+              <div className="bg-blue-600 text-white text-xs text-center py-1.5 flex items-center justify-center gap-2 font-medium">
+                <FaVolumeUp className="animate-pulse" />
+                AI is speaking your question...
+              </div>
+            )}
           </div>
 
           {/* Interview Status Card */}
           <div className="w-full max-w-md bg-white border border-gray-200 rounded-2xl shadow-md p-6 space-y-5">
             <div className="flex justify-between items-center">
               <span className="text-sm text-gray-500 font-medium">Interview Status</span>
-              <span className={`text-xs font-semibold px-3 py-1 rounded-full ${
-                submitting
-                  ? 'bg-amber-100 text-amber-700'
-                  : isListening
-                    ? 'bg-red-100 text-red-600'
-                    : 'bg-emerald-100 text-emerald-700'
-              }`}>
-                {submitting ? '⏳ Evaluating...' : isListening ? '🎙️ Listening...' : '💬 Your Turn'}
+              <span className={`text-xs font-semibold px-3 py-1 rounded-full ${statusColor}`}>
+                {statusLabel}
               </span>
             </div>
 
@@ -215,7 +358,7 @@ const Step2Interview = ({ interviewData, onFinish }) => {
                   <circle
                     cx="60" cy="60" r={radius}
                     fill="none"
-                    stroke={timerColor}
+                    stroke={isSpeaking ? '#3b82f6' : timerColor}
                     strokeWidth="8"
                     strokeLinecap="round"
                     strokeDasharray={circumference}
@@ -223,10 +366,17 @@ const Step2Interview = ({ interviewData, onFinish }) => {
                     style={{ transition: 'stroke-dashoffset 1s linear, stroke 0.5s' }}
                   />
                 </svg>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="text-3xl font-bold" style={{ color: timerColor }}>
-                    {timeLeft}s
-                  </span>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  {isSpeaking ? (
+                    <>
+                      <FaVolumeUp className="text-blue-500 text-xl animate-pulse" />
+                      <span className="text-xs text-blue-500 mt-1 font-medium">Speaking</span>
+                    </>
+                  ) : (
+                    <span className="text-3xl font-bold" style={{ color: timerColor }}>
+                      {timeLeft}s
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -338,39 +488,75 @@ const Step2Interview = ({ interviewData, onFinish }) => {
           {/* Answer Area (hidden when showing feedback) */}
           {!showFeedback && (
             <div className="flex-1 flex flex-col">
-              <textarea
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                placeholder="Type your answer here..."
-                disabled={submitting}
-                className="flex-1 min-h-[200px] w-full p-5 border border-gray-200 rounded-2xl
-                  resize-none text-gray-700 text-base leading-relaxed
-                  focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-transparent
-                  disabled:bg-gray-50 disabled:text-gray-400
-                  placeholder:text-gray-400 transition"
-              />
+
+              {/* Textarea with live interim text overlay */}
+              <div className="relative flex-1">
+                <textarea
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  placeholder={
+                    isSpeaking
+                      ? '🔊 Listen to the question...'
+                      : isListening
+                        ? '🎙️ Speak now — your words will appear here...'
+                        : 'Type or speak your answer here...'
+                  }
+                  disabled={submitting || isSpeaking}
+                  className="w-full min-h-[200px] h-full p-5 border border-gray-200 rounded-2xl
+                    resize-none text-gray-700 text-base leading-relaxed
+                    focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:border-transparent
+                    disabled:bg-gray-50 disabled:text-gray-400
+                    placeholder:text-gray-400 transition"
+                />
+
+                {/* Interim live preview bubble */}
+                {isListening && interimText && (
+                  <div className="absolute bottom-4 left-4 right-4 bg-white/90 backdrop-blur-sm border border-emerald-200 rounded-xl px-4 py-2 text-sm text-emerald-700 italic pointer-events-none">
+                    🎙️ {interimText}
+                  </div>
+                )}
+
+                {/* Recording pulse indicator */}
+                {isListening && (
+                  <div className="absolute top-3 right-3 flex items-center gap-2">
+                    <span className="relative flex h-3 w-3">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                    </span>
+                    <span className="text-xs text-red-500 font-medium">Recording</span>
+                  </div>
+                )}
+              </div>
 
               {/* Bottom Bar */}
               <div className="flex items-center gap-4 mt-5">
                 {/* Mic Button */}
                 <motion.button
                   onClick={toggleListening}
-                  disabled={submitting}
+                  disabled={submitting || isSpeaking}
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
-                  className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-lg shadow-lg transition-all ${
+                  title={isListening ? 'Stop Recording' : 'Start Recording'}
+                  className={`w-14 h-14 rounded-full flex items-center justify-center text-white text-xl shadow-lg transition-all ${
                     isListening
                       ? 'bg-red-500 hover:bg-red-600 animate-pulse'
-                      : 'bg-gray-800 hover:bg-gray-700'
+                      : isSpeaking
+                        ? 'bg-gray-300 cursor-not-allowed'
+                        : 'bg-gray-800 hover:bg-gray-700'
                   } disabled:opacity-50`}
                 >
                   {isListening ? <FaMicrophoneSlash /> : <FaMicrophone />}
                 </motion.button>
 
+                {/* Mic hint text */}
+                <span className="text-xs text-gray-400 w-24 leading-tight">
+                  {isListening ? 'Tap to stop' : isSpeaking ? 'Wait for AI...' : 'Tap to speak'}
+                </span>
+
                 {/* Submit Button */}
                 <motion.button
                   onClick={handleSubmit}
-                  disabled={submitting || timeLeft === 0}
+                  disabled={submitting || timeLeft === 0 || isSpeaking}
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                   className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3.5 rounded-xl

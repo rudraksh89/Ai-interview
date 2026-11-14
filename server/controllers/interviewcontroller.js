@@ -301,6 +301,82 @@ Answer: ${answer}
 }
 
 
+export const getInterviewHistory = async(req,res)=>{
+  try{
+    const interviews = await Interview.find({userId:req.userId}).sort({createdAt:-1});
+
+    const formatted = interviews.map((iv)=>{
+      const totalQ = iv.questions.length;
+      let totalConf = 0, totalComm = 0, totalCorr = 0;
+      iv.questions.forEach((q)=>{
+        totalConf += q.confidence || 0;
+        totalComm += q.communication || 0;
+        totalCorr += q.correctness || 0;
+      });
+      return {
+        _id: iv._id,
+        role: iv.role,
+        experience: iv.experience,
+        mode: iv.mode,
+        status: iv.status,
+        finalScore: Number((iv.finalScore || 0).toFixed(1)),
+        avgConfidence: totalQ ? Number((totalConf/totalQ).toFixed(1)) : 0,
+        avgCommunication: totalQ ? Number((totalComm/totalQ).toFixed(1)) : 0,
+        avgCorrectness: totalQ ? Number((totalCorr/totalQ).toFixed(1)) : 0,
+        questions: iv.questions.map((q)=>({
+          question: q.question,
+          difficulty: q.difficulty,
+          score: q.score || 0,
+          confidence: q.confidence || 0,
+          communication: q.communication || 0,
+          correctness: q.correctness || 0,
+          feedback: q.feedback || "",
+        })),
+        createdAt: iv.createdAt,
+      };
+    });
+
+    return res.status(200).json({interviews: formatted});
+  }catch(error){
+    return res.status(500).json({message:`Failed to fetch history ${error}`});
+  }
+}
+
+export const getInterviewById = async(req,res)=>{
+  try{
+    const interview = await Interview.findOne({_id:req.params.id, userId:req.userId});
+    if(!interview){
+      return res.status(404).json({message:"Interview not found"});
+    }
+
+    const totalQ = interview.questions.length;
+    let totalConf = 0, totalComm = 0, totalCorr = 0;
+    interview.questions.forEach((q)=>{
+      totalConf += q.confidence || 0;
+      totalComm += q.communication || 0;
+      totalCorr += q.correctness || 0;
+    });
+
+    return res.status(200).json({
+      finalScore: Number((interview.finalScore || 0).toFixed(1)),
+      confidence: totalQ ? Number((totalConf/totalQ).toFixed(1)) : 0,
+      communication: totalQ ? Number((totalComm/totalQ).toFixed(1)) : 0,
+      correctness: totalQ ? Number((totalCorr/totalQ).toFixed(1)) : 0,
+      questionWiseScore: interview.questions.map((q)=>({
+        question: q.question,
+        difficulty: q.difficulty,
+        score: q.score || 0,
+        feedback: q.feedback || "",
+        confidence: q.confidence || 0,
+        communication: q.communication || 0,
+        correctness: q.correctness || 0,
+      })),
+    });
+  }catch(error){
+    return res.status(500).json({message:`Failed to fetch interview ${error}`});
+  }
+}
+
 export const finishInterview = async(req,res)=>{
   try{
     const {interviewId} = req.body;

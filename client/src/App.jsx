@@ -7,6 +7,8 @@ import axios from 'axios'
 import { useDispatch } from 'react-redux'
 import { setuserData } from './redux/userSlice'
 import InterviewPage from './pages/InterviewPage'
+import History from './pages/History'
+import InterviewReport from './pages/InterviewReport'
 
 export const ServerUrl = "http://localhost:4000"
 const App = () => {
@@ -17,7 +19,6 @@ const App = () => {
     const getUser = async()=>{
       try{
         const result = await axios.get(ServerUrl + "/api/user/current-user", {withCredentials:true});
-        // console.log(result.data);
         dispatch(setuserData(result.data));
       }catch(error){
         console.log(error);
@@ -31,6 +32,8 @@ const App = () => {
       <Route path='/' element={<Home/>}/>
       <Route path='/auth' element={<Auth/>}/>
       <Route path='/interview' element={<InterviewPage/>}/>
+      <Route path='/history' element={<History/>}/>
+      <Route path='/report/:id' element={<InterviewReport/>}/>
     </Routes>
   )
 }
