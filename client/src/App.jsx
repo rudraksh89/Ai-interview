@@ -10,7 +10,7 @@ import InterviewPage from './pages/InterviewPage'
 import History from './pages/History'
 import InterviewReport from './pages/InterviewReport'
 
-export const ServerUrl = "http://localhost:4000"
+export const ServerUrl = "https://ai-interview-fbd3.onrender.com"
 const App = () => {
 
   const dispatch = useDispatch();
