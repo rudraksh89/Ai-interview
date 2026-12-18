@@ -9,6 +9,7 @@ import { setuserData } from './redux/userSlice'
 import InterviewPage from './pages/InterviewPage'
 import History from './pages/History'
 import InterviewReport from './pages/InterviewReport'
+import Pricing from './pages/Pricing'
 
 export const ServerUrl = "https://ai-interview-fbd3.onrender.com"
 const App = () => {
@@ -34,6 +35,7 @@ const App = () => {
       <Route path='/interview' element={<InterviewPage/>}/>
       <Route path='/history' element={<History/>}/>
       <Route path='/report/:id' element={<InterviewReport/>}/>
+      <Route path='/pricing' element={<Pricing/>}/>
     </Routes>
   )
 }
