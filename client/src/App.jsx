@@ -3,7 +3,7 @@ import Home from './pages/Home'
 import Auth from './pages/Auth'
 import { Routes, Route } from 'react-router-dom'
 import { useEffect } from 'react'
-import axios from 'axios'
+import api from './utils/axios'
 import { useDispatch } from 'react-redux'
 import { setuserData } from './redux/userSlice'
 import InterviewPage from './pages/InterviewPage'
@@ -11,7 +11,6 @@ import History from './pages/History'
 import InterviewReport from './pages/InterviewReport'
 import Pricing from './pages/Pricing'
 
-export const ServerUrl = "https://ai-interview-fbd3.onrender.com"
 const App = () => {
 
   const dispatch = useDispatch();
@@ -19,7 +18,7 @@ const App = () => {
   useEffect(()=>{
     const getUser = async()=>{
       try{
-        const result = await axios.get(ServerUrl + "/api/user/current-user", {withCredentials:true});
+        const result = await api.get("/api/user/current-user");
         dispatch(setuserData(result.data));
       }catch(error){
         console.log(error);

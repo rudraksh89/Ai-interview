@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import axios from 'axios';
+import api from '../utils/axios';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import {
@@ -21,8 +21,6 @@ import {
   FaFilter,
 } from 'react-icons/fa';
 import { BsBarChart, BsRobot } from 'react-icons/bs';
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
 
 /* ──────────────── Grade helper ──────────────── */
 const getGrade = (score) => {
@@ -274,7 +272,7 @@ const History = () => {
     }
     const fetchHistory = async () => {
       try {
-        const res = await axios.get(ServerUrl + '/api/interview/history', { withCredentials: true });
+        const res = await api.get('/api/interview/history');
         setInterviews(res.data.interviews || []);
       } catch (err) {
         console.error('Failed to fetch history:', err);

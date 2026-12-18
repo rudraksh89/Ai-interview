@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { motion } from "motion/react";
 import { FaUserTie, FaBriefcase, FaFileUpload, FaMicrophoneAlt, FaChartLine } from "react-icons/fa";
-import axios from "axios";
+import api from "../utils/axios";
 import { useSelector, useDispatch } from 'react-redux';
 import { setuserData } from '../redux/userSlice'; // adjust path
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:4000";
 
 const Step1SetUp = ({ onstart }) => {
   const {userData} = useSelector((state)=>state.user);
@@ -27,7 +25,7 @@ const Step1SetUp = ({ onstart }) => {
     const formdata = new FormData();
     formdata.append("resume", resumefile);
     try {
-      const result = await axios.post(ServerUrl + "/api/interview/resume", formdata, { withCredentials: true });
+      const result = await api.post("/api/interview/resume", formdata);
       console.log(result.data);
       setrole(result.data.role || "");
       setexperience(result.data.experience || "");
@@ -46,7 +44,7 @@ const Step1SetUp = ({ onstart }) => {
   const handleStart = async()=>{
     setloading(true);
     try{
-      const result = await axios.post(ServerUrl + "/api/interview/generate-questions",{role,experience,mode,resumetext,projects,skills},{withCredentials:true})
+      const result = await api.post("/api/interview/generate-questions",{role,experience,mode,resumetext,projects,skills})
       console.log(result.data);
       if(userData){
         dispatch(setuserData({...userData,credits:result.data.creditsLeft}))

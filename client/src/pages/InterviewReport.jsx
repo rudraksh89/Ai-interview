@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import axios from 'axios';
+import api from '../utils/axios';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import Step3Report from '../components/Step3Report';
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
 
 const InterviewReport = () => {
   const { id } = useParams();
@@ -22,7 +20,7 @@ const InterviewReport = () => {
     }
     const fetchReport = async () => {
       try {
-        const res = await axios.get(ServerUrl + '/api/interview/' + id, { withCredentials: true });
+        const res = await api.get('/api/interview/' + id);
         setReport(res.data);
       } catch (err) {
         console.error('Failed to fetch report:', err);

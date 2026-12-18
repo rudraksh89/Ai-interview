@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import api from '../utils/axios';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import AuthModel from '../components/AuthModel';
@@ -19,8 +19,6 @@ import {
 } from 'react-icons/fa';
 import { BsCoin, BsStars } from 'react-icons/bs';
 import { HiSparkles } from 'react-icons/hi';
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
 
 const PLANS = [
   {
@@ -132,9 +130,7 @@ const Pricing = () => {
     }
     const fetchPayments = async () => {
       try {
-        const res = await axios.get(`${ServerUrl}/api/payment/history`, {
-          withCredentials: true,
-        });
+        const res = await api.get('/api/payment/history');
         setPayments(res.data.payments || []);
       } catch (err) {
         console.error('Failed to fetch payment history:', err);
@@ -172,10 +168,9 @@ const Pricing = () => {
         return;
       }
 
-      const orderRes = await axios.post(
-        `${ServerUrl}/api/payment/create-order`,
-        { planId: plan.id },
-        { withCredentials: true }
+      const orderRes = await api.post(
+        '/api/payment/create-order',
+        { planId: plan.id }
       );
 
       const { order, keyId } = orderRes.data;
@@ -201,14 +196,13 @@ const Pricing = () => {
         },
         handler: async (response) => {
           try {
-            const verifyRes = await axios.post(
-              `${ServerUrl}/api/payment/verify-payment`,
+            const verifyRes = await api.post(
+              '/api/payment/verify-payment',
               {
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
-              },
-              { withCredentials: true }
+              }
             );
 
             if (verifyRes.data.user) {
@@ -221,9 +215,7 @@ const Pricing = () => {
             });
 
             // Refresh purchase history
-            const histRes = await axios.get(`${ServerUrl}/api/payment/history`, {
-              withCredentials: true,
-            });
+            const histRes = await api.get('/api/payment/history');
             setPayments(histRes.data.payments || []);
           } catch (verifyErr) {
             console.error('Verification failed:', verifyErr);

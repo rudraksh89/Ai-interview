@@ -1,10 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FaMicrophone, FaMicrophoneSlash, FaVolumeUp } from 'react-icons/fa';
-import axios from 'axios';
+import api from '../utils/axios';
 import femaleVideo from '../assets/Videos/female-ai.mp4';
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || 'http://localhost:4000';
 
 const Step2Interview = ({ interviewData, onFinish }) => {
   const { interviewId, questions, userName } = interviewData;
@@ -190,15 +188,14 @@ const Step2Interview = ({ interviewData, onFinish }) => {
 
     try {
       const timeTaken = timeLimit - timeLeft;
-      const res = await axios.post(
-        ServerUrl + '/api/interview/sumit-answer',
+      const res = await api.post(
+        '/api/interview/sumit-answer',
         {
           interviewId,
           questionIndex: currentIndex,
           answer: answer.trim() || '',
           timeTaken,
-        },
-        { withCredentials: true }
+        }
       );
       setFeedback(res.data.feedback || 'Answer submitted.');
       setShowFeedback(true);
@@ -225,10 +222,9 @@ const Step2Interview = ({ interviewData, onFinish }) => {
       // Finish the interview
       setFinishing(true);
       try {
-        const res = await axios.post(
-          ServerUrl + '/api/interview/finish',
-          { interviewId },
-          { withCredentials: true }
+        const res = await api.post(
+          '/api/interview/finish',
+          { interviewId }
         );
         onFinish(res.data);
       } catch (error) {

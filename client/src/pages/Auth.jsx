@@ -5,8 +5,7 @@ import {motion} from "motion/react"
 import {FcGoogle} from "react-icons/fc";
 import { linkWithCredential, signInWithPopup } from 'firebase/auth';
 import { auth, provider } from '../utils/firebase';
-import { ServerUrl } from '../App';
-import axios from "axios";
+import api from '../utils/axios';
 import { useDispatch } from 'react-redux';
 import { setuserData } from '../redux/userSlice';
 
@@ -19,7 +18,7 @@ function Auth(isModel = false) {
       let User =  response.user;
       let name = User.displayName;
       let email = User.email;
-      const result = await axios.post(ServerUrl + "/api/auth/google", {name,email} , {withCredentials:true});
+      const result = await api.post("/api/auth/google", {name,email});
       dispatch(setuserData(result.data));
       console.log(result.data);
     } catch(error){
